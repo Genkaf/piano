@@ -339,11 +339,11 @@ function gradeOf(p){return p>=.95?'S':p>=.8?'A':p>=.55?'B':'C';}
 
 function esc(x){return String(x).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
 var PAL=[['#ff3d81','#6a2cf5'],['#00c2ff','#7b2ff7'],['#ffb347','#ff2f92'],['#19d3a2','#2b5bff'],['#ff6a88','#ffb86b'],['#8e5bff','#2de2e6']];
-var mine=[];
+var mine=[],cloud=[];
 function mineTile(m){
   var b=best['m'+m.id]||{s:0,g:''},sv='';
   for(var k=0;k<3;k++)sv+=k<b.s?'<b>\u2605</b>':'\u2605';
-  return '<button class="tile" data-m="'+m.id+'"><div class="cover" style="--c1:'+m.c1+';--c2:'+m.c2+'"><span class="em">\u{1F3A7}</span><span class="st">'+sv+'</span>'+(b.g?'<span class="gr">'+b.g+'</span>':'')+'<span class="x" data-del="'+m.id+'">\u2715</span></div><div class="ttl">'+esc(m.name)+'<small>Your song</small></div></button>';
+  return '<button class="tile" data-m="'+m.id+'"><div class="cover" style="--c1:'+m.c1+';--c2:'+m.c2+'"><span class="em">\u{1F3A7}</span><span class="st">'+sv+'</span>'+(b.g?'<span class="gr">'+b.g+'</span>':'')+(m.cloud?'':'<span class="x" data-del="'+m.id+'">\u2715</span>')+'</div><div class="ttl">'+esc(m.name)+'<small>'+(m.cloud?'Shared song \u2601\uFE0F':'Your song')+'</small></div></button>';
 }
 var ADDTILE='<button class="tile" data-act="add"><div class="cover add" style="--c1:#2a2160;--c2:#6a2a9f"><span class="em">\u2795</span></div><div class="ttl">Add your own song<small>mp3, m4a or wav from Files</small></div></button>';
 function tileHTML(i){
@@ -354,7 +354,7 @@ function tileHTML(i){
 function buildMenu(){
   var a='',b='';
   for(var i=0;i<SONGS.length;i++){ if(SONGS[i].group==='pop')a+=tileHTML(i); else b+=tileHTML(i); }
-  $('gridPop').innerHTML=a; $('gridClassic').innerHTML=b; $('gridMine').innerHTML=mine.map(mineTile).join('')+ADDTILE;
+  $('gridPop').innerHTML=a; $('gridClassic').innerHTML=b; $('gridMine').innerHTML=cloud.concat(mine).map(mineTile).join('')+ADDTILE;
 }
 
 function startSong(i){
@@ -649,11 +649,12 @@ async function analyze(buf,mode,prog){
   return out;
 }
 async function startCustom(id){
-  var rec=null;for(var i=0;i<mine.length;i++)if(mine[i].id===id)rec=mine[i];
+  var rec=null,all=cloud.concat(mine);for(var i=0;i<all.length;i++)if(all[i].id===id)rec=all[i];
   if(!rec)return;
   initAudio(); if(ac.resume)ac.resume();
   busy('Finding the beats\u2026','Building a level just for this song \u2728');
   try{
+    if(!rec.buf){var rs=await fetch(rec.url);if(!rs.ok)throw new Error('fetch');rec.buf=await rs.arrayBuffer();}
     var buf=await decode(rec.buf.slice(0));
     var on=await analyze(buf,diff,setBar);
     if(on.length<8)throw new Error('too few beats');
@@ -688,6 +689,25 @@ $('file').addEventListener('change',async function(e){
   buildMenu();
   if(added.length===1)startCustom(added[0].id);
 });
+/* Shared songs: any audio file in the repo's songs/ folder shows up on every device */
+var AUD=/\.(mp3|m4a|wav|aac|ogg|flac)$/i;
+function addCloud(list){
+  cloud=list.filter(function(f){return AUD.test(f.name);}).map(function(f,i){
+    var pal=PAL[(i+3)%PAL.length];
+    return {id:'c_'+f.name.replace(/[^a-z0-9]/gi,'_'),name:cleanName(f.name),c1:pal[0],c2:pal[1],cloud:1,url:'songs/'+encodeURIComponent(f.name)};
+  });
+  buildMenu();
+}
+function loadCloud(){
+  var h=location.hostname,p=location.pathname.split('/')[1]||'';
+  var viaApi=(/\.github\.io$/.test(h)&&p)
+    ? fetch('https://api.github.com/repos/'+h.split('.')[0]+'/'+p+'/contents/songs').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(a){return a.filter(function(x){return x.type==='file';}).map(function(x){return {name:x.name};});})
+    : Promise.reject();
+  viaApi.catch(function(){return fetch('songs/songs.json').then(function(r){return r.ok?r.json():Promise.reject();}).then(function(a){return a.map(function(n){return {name:n};});});})
+    .then(function(list){addCloud(list);try{localStorage.setItem('gb-cloud',JSON.stringify(list));}catch(e){}})
+    .catch(function(){try{var c=JSON.parse(localStorage.getItem('gb-cloud')||'[]');if(c.length)addCloud(c);}catch(e){}});
+}
+loadCloud();
 dbAll().then(function(list){ if(list&&list.length){mine=list.sort(function(a,b){return a.id<b.id?-1:1;});buildMenu();} }).catch(function(){});
 
 resize();buildMenu();requestAnimationFrame(frame);
