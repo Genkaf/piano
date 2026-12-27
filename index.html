@@ -80,7 +80,7 @@ h2{margin:0;font-size:clamp(34px,7vmin,70px);font-weight:900;letter-spacing:.02e
   <p class="fine" style="margin-top:-6px">Blocks feel late or early next to the music? Nudge Sync (Bluetooth headphones usually need +).</p>
   <h3>&#127911; Your songs</h3>
   <div class="grid" id="gridMine"></div>
-  <p class="fine">Add any song from your Files app and the game builds a level from its beat. Songs added here stay on this device; songs in the shared folder show up on every device.<br>Version 7 &bull; no tap sounds</p>
+  <p class="fine">Add any song from your Files app and the game builds a level from its beat. Songs added here stay on this device; songs in the shared folder show up on every device.<br>Version 8 &bull; shorter slides</p>
   <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" multiple style="display:none">
 </section>
 
@@ -467,7 +467,7 @@ function frame(ts){
         if(now>=endT){hn.holding=false;hn.holdDone=true;G.holds.splice(h,1);G.score+=60*multOf(G.combo);say('Held it! +60',hcx,hitY-bh*1.5,'#ffe27a',1);sparkle(hcx,hitY,LANES[hn.lane].c);sparkle(hcx,hitY-bh,'#ffffff');flashA=Math.max(flashA,.12);flashC=LANES[hn.lane].c;continue;}
         if(!tc||Math.abs(tc.x-hcx)>laneW*.8){   // finger lifted or slid out of the lane
           hn.holding=false;G.holds.splice(h,1);
-          if(now>=endT-.15){hn.holdDone=true;G.score+=60*multOf(G.combo);say('Held it! +60',hcx,hitY-bh*1.5,'#ffe27a',1);sparkle(hcx,hitY,LANES[hn.lane].c);}
+          if(now>=endT-.3){hn.holdDone=true;G.score+=60*multOf(G.combo);say('Held it! +60',hcx,hitY-bh*1.5,'#ffe27a',1);sparkle(hcx,hitY,LANES[hn.lane].c);}
           else{hn.broken=true;say('Too soon!',hcx,hitY-bh*1.5,'rgba(255,255,255,.75)');comboBreak();}
           continue;
         }
@@ -585,10 +585,10 @@ async function analyze(buf,prog){
     var jb=u;for(var jj=u;jj<u+3;jj++)if(picked[jj].s>picked[jb].s)jb=jj;   // start the slide on the strongest nearby hit
     var m=1;while(jb+m+1<picked.length&&picked[jb+m+1].t-picked[jb].t<.95&&m<4)m++;
     if(jb+m+1>=picked.length)break;
-    var span=picked[jb+m+1].t-picked[jb].t;
-    picked[jb].len=Math.min(2.2,span-.2);
-    for(var dm=1;dm<=m;dm++)picked[jb+dm].drop=true;
-    cnt=0;u=jb+m+1;
+    var span=picked[jb+m+1].t-picked[jb].t,sl=Math.min(1,span-.25),endS=picked[jb].t+sl,kk=jb+1;
+    picked[jb].len=sl;
+    while(kk<picked.length&&picked[kk].t<endS+.6){picked[kk].drop=true;kk++;}   // breathing room: nothing lands for a moment after the slide ends
+    cnt=0;u=kk;
   }
   picked=picked.filter(function(q){return !q.drop;});
   prog(.95);
