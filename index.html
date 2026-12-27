@@ -242,21 +242,17 @@ function say(txt,x,y,col,big){texts.push({t:txt,x:x,y:y,life:.9,c:col,big:big});
 var banner=null,flashA=0,flashC='#ffd23f',shakeT=0;
 var MILES={10:['FANTASTIC!','#ffe27a'],25:['AMAZING!','#7af0ff'],50:['UNSTOPPABLE!','#ff7ad9'],75:['LEGENDARY!','#b9a2ff'],100:['GODLIKE!','#ffffff']};
 function multOf(cb){return 1+Math.min(3,Math.floor(cb/10));}
-function tick(cx){ // tiny soft glass blip right at the touch so it always feels instant; the real note plays on the beat
-  if(!ac||!master)return; var t=ac.currentTime,o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=1760;
-  g.gain.setValueAtTime(.05,t);g.gain.exponentialRampToValueAtTime(.001,t+.07);o.connect(g);g.connect(master);o.start(t);o.stop(t+.08);
-}
 function sting(k){ // short rising sparkle arpeggio, goes straight to master so it never ducks with the song
   if(!ac)return; var t=ac.currentTime+.01,base=[659.25,783.99,987.77,1318.5,1567.98],n=3+Math.min(2,k);
   for(var i=0;i<n;i++){var o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=base[i];
-    g.gain.setValueAtTime(0,t+i*.07);g.gain.linearRampToValueAtTime(.16,t+i*.07+.015);g.gain.exponentialRampToValueAtTime(.001,t+i*.07+.5);
+    g.gain.setValueAtTime(0,t+i*.07);g.gain.linearRampToValueAtTime(.07,t+i*.07+.015);g.gain.exponentialRampToValueAtTime(.001,t+i*.07+.5);
     o.connect(g);g.connect(master);o.start(t+i*.07);o.stop(t+i*.07+.55);}
 }
 function comboUp(cb){
   var m=MILES[cb]||(cb>100&&cb%50===0?['FLAWLESS!','#ffffff']:null);
   if(m){banner={t:m[0],sub:cb+' in a row',c:m[1],life:1.6,max:1.6};flashA=.35;flashC=m[1];sting(cb>=50?2:cb>=25?1:0);
     for(var i=0;i<28;i++)confetti(true);}
-  else if(cb%10===0){say('x'+multOf(cb)+' SCORE!',px+pw/2,H*.36,'#ffe27a',1);sting(0);}
+  else if(cb%10===0&&cb<=30){say('x'+multOf(cb)+' SCORE!',px+pw/2,H*.36,'#ffe27a',1);}
 }
 function comboBreak(){
   if(G.combo>=10){say('Combo lost',px+pw/2,H*.36,'rgba(255,255,255,.7)',1);shakeT=.25;}
@@ -286,8 +282,7 @@ function tapAt(l,y,id){
   var d2=Math.abs(n2.t-now),grade=d2<=G.D.perf?2:d2<=.5?1:0,ey=Math.max(0,Math.min(hitY,hitY-(n2.t-now)*speed));
   n2.hit=true;G.hits++;G.combo++;if(G.combo>G.maxCombo)G.maxCombo=G.combo;
   G.score+=([60,80,100][grade]+Math.min(G.combo,20)*5)*multOf(G.combo);if(grade===2)G.slays=(G.slays||0)+1;
-  tick(cx);playNote(G.s.style,n2.midi,Math.max(now,n2.t),n2.len>0?Math.min(3.2,n2.len+.4):Math.min(1.4,Math.max(.5,n2.dur*1.1)),.55);
-  sparkle(cx,ey,LANES[l].c);
+    sparkle(cx,ey,LANES[l].c);
   say(['Nice!','Great!','SLAY!'][grade],cx,Math.max(H*.2,ey-bh*.9),grade===2?'#fff':LANES[l].l);
   if(n2.len>0){n2.holding=true;n2.holdId=id;G.holds.push(n2);}
   if(G.combo%10===0||MILES[G.combo])comboUp(G.combo);
@@ -464,7 +459,7 @@ function frame(ts){
       for(var k=0;k<N.length;k++){
         var n=N[k]; if(n.t-now>G.D.good+.1)break;
         if(!n.hit&&!n.missed&&now>n.t+G.D.good){
-          n.missed=true;comboBreak(); if(G.s.style!=='custom')playNote(G.s.style,n.midi,now,.7,.14);
+          n.missed=true;comboBreak(); 
           say('oops',px+laneW*(n.lane+.5),hitY-bh*1.2,'rgba(255,255,255,.6)');
         }
       }
@@ -582,6 +577,21 @@ async function analyze(buf,prog){
     if(!clash)picked.push(cd);
   }
   picked.sort(function(x,y){return x.t-y.t;});
+  // slides: every so often (more in loud, busy parts) a few beat-blocks in a row melt into one long tile to hold
+  var en=picked.map(function(q){var a=Math.max(0,q.i-Math.round(1.5*fps)),b=Math.min(frames,q.i+Math.round(1.5*fps)),sm2=0;for(var x=a;x<b;x++)sm2+=tot[x];return sm2/(b-a);}),
+      es=en.slice().sort(function(x,y){return x-y;}),hiE=es[Math.floor(es.length*.7)]||0,cnt=4,u=2;
+  while(u<picked.length-5){
+    var need=en[u]>=hiE?7:12;
+    if(cnt<need){cnt++;u++;continue;}
+    var jb=u;for(var jj=u;jj<u+3;jj++)if(picked[jj].s>picked[jb].s)jb=jj;   // start the slide on the strongest nearby hit
+    var m=1;while(jb+m+1<picked.length&&picked[jb+m+1].t-picked[jb].t<.95&&m<4)m++;
+    if(jb+m+1>=picked.length)break;
+    var span=picked[jb+m+1].t-picked[jb].t;
+    picked[jb].len=Math.min(2.2,span-.2);
+    for(var dm=1;dm<=m;dm++)picked[jb+dm].drop=true;
+    cnt=0;u=jb+m+1;
+  }
+  picked=picked.filter(function(q){return !q.drop;});
   prog(.95);
   // 4) lanes by brightness of the hit (deep = left, sparkly = right); no same lane twice in a row too quickly
   var cs=picked.map(function(q){return q.c;}).sort(function(x,y){return x-y;}),n=cs.length,q1=cs[Math.floor(n*.25)],q2=cs[Math.floor(n*.5)],q3=cs[Math.floor(n*.75)],out=[],pl=-1,pt=-9;
@@ -589,8 +599,8 @@ async function analyze(buf,prog){
     var pk=picked[i],lane=pk.c<q1?0:pk.c<q2?1:pk.c<q3?2:3;
     if(lane===pl&&pk.t-pt<.7){var up=((i*2654435761)>>>0)%2===0;lane=lane===0?1:lane===3?2:(up?lane+1:lane-1);}
     // 5) a long gap where the sound keeps ringing (held vocal / synth) becomes a hold tile
-    var gap=i+1<n?picked[i+1].t-pk.t:3,len=0;
-    if(gap>=.9){
+    var gap=i+1<n?picked[i+1].t-pk.t:3,len=pk.len||0;
+    if(!len&&gap>=.9){
       var f0=pk.i,ref=0,x;for(x=f0-1;x<=f0+4;x++)if(mid[x]>ref)ref=mid[x];
       var a1=f0+Math.round(.2*fps),b1=Math.min(frames,f0+Math.round(Math.min(gap*.7,2.2)*fps)),sum=0;for(x=a1;x<b1;x++)sum+=mid[x];
       if(b1>a1&&sum/(b1-a1)>=ref*.45)len=Math.min(gap*.65,2.4);
